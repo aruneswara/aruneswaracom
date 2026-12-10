@@ -1,0 +1,9 @@
+# Portrait source
+
+The face comes from the photograph on [Arun’s portfolio](https://aruneswara.wixsite.com/mysite). The original portrait shows the head, shoulders and upper torso. The standing pose and unseen views are a modeled interpretation. The bake projects the photographed face onto the front of the figure.
+
+The built-in image generator produced `turnaround.png` from `face.jpg` with this prompt.
+
+> Identity-preserving multiview photography reference for a 3D point sculpture. Use the supplied man's portfolio portrait for his face, hair, beard, open dark navy blazer and indigo blue button-up. Create ONE wide turnaround sheet, exactly THREE orthographic FULL-BODY views of the SAME standing man in the exact same pose and same scale: left third perfectly FRONT facing camera, center third exact LEFT side profile facing image-left, right third perfectly BACK facing away. All three centered within their thirds with the hair and shoe soles aligned to identical heights. Natural lean adult proportions, straight dark trousers and simple charcoal low-top shoes. Arms hang at the sides slightly separated from the torso with a clear slim gap to background, two hands entirely visible, feet spaced a little apart and parallel. Neutral expression. Add real fabric grain, open lapels, pant folds, seams and shoe geometry. Natural photographic soft directional light with clear facial features and jacket detail, no blown highlights. Genuine transparent background around each entire figure and between limbs. No grid, base, text, captions or floor shadows. Use the full vertical height with just a small margin. This is a scientific reconstruction texture atlas, precision of the repeated silhouette, orthographic views and face is essential.
+
+Run `python3 art/particle-portrait/bake.py` with NumPy and Pillow to rebuild the two point-cloud layers. The app loads the baked files directly.

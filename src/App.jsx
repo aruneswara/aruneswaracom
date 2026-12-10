@@ -10,7 +10,8 @@ import ASCIICursorWave from "./components/Animation_code/ASCIICursorWave";
 function AppFrame() {
   const isLivingBiography = useMatch("/new");
   const isPersonalEffects = useMatch("/new1");
-  const isImmersive = isLivingBiography || isPersonalEffects;
+  const isParticlePortrait = useMatch("/new2");
+  const isImmersive = isLivingBiography || isPersonalEffects || isParticlePortrait;
 
   return (
     <div className={isImmersive ? "app-shell app-shell--immersive" : "app-shell"}>
