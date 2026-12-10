@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { Body, Box, Cylinder, Plane, PointToPointConstraint, Quaternion, Vec3, World } from "cannon-es";
 import { createObjects } from "./objects";
+import { accents, makeLightField, makeSignature, makeSparks } from "./optics";
 
 const placements = {
-  ortho:  { desktop: [.535,.28], mobile: [.31,.405], rotation: [.61,-.49,-1.04], mass: 2.8, scale: 1.19 },
-  ribbon: { desktop: [.50,.73], mobile: [.255,.695], rotation: [-.28,-.47,-.30], mass: 1.1, scale: 1.20 },
-  lyric:  { desktop: [.79,.34], mobile: [.73,.465], rotation: [.80,-.42,-.23], mass: 1.45, scale: 1.22 },
-  sensor: { desktop: [.76,.77], mobile: [.68,.827], rotation: [.49,-.30,.27], mass: 1.85, scale: 1.13 },
+  ortho:  { desktop: [.29,.30], mobile: [.32,.215], rotation: [.61,-.49,-1.04], mass: 2.8, scale: 1.28 },
+  ribbon: { desktop: [.35,.72], mobile: [.28,.60], rotation: [-.28,-.47,-.30], mass: 1.1, scale: 1.25 },
+  lyric:  { desktop: [.666,.32], mobile: [.655,.405], rotation: [.80,-.42,-.23], mass: 1.45, scale: 1.29 },
+  sensor: { desktop: [.70,.73], mobile: [.68,.768], rotation: [.49,-.30,.27], mass: 1.85, scale: 1.18 },
 };
 
 function studioReflection(renderer) {
@@ -107,6 +108,9 @@ export function createScene(host, callbacks) {
   floor.position.z = -1.86;
   floor.receiveShadow = true;
   scene.add(floor);
+  const field = makeLightField();
+  const sparks = makeSparks();
+  scene.add(field.mesh,sparks.mesh);
 
   const world = new World();
   world.defaultContactMaterial.restitution = .48;
@@ -118,13 +122,16 @@ export function createScene(host, callbacks) {
     mesh.userData.id = id;
     if (id === "ortho") model.position.x = .5;
     const diameter = objectDiameter(model);
+    const signature = makeSignature(id);
+    model.add(signature);
     mesh.add(model);
     mesh.scale.setScalar(scale);
     scene.add(mesh);
     const body = new Body({mass,linearDamping:.55,angularDamping:.52});
     addCollider(body,id,scale);
     world.addBody(body);
-    return {id,mesh,model,body,diameter,home:new Vec3(),detail:0,visibility:1,orientation:new THREE.Quaternion()};
+    return {id,mesh,model,body,diameter,signature,cuff:model.getObjectByName("moving-cuff"),
+      energy:0,strength:0,home:new Vec3(),detail:0,visibility:1,orientation:new THREE.Quaternion()};
   });
   const walls = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map(normal => {
     const wall = new Body({mass:0,shape:new Plane()});
@@ -145,13 +152,36 @@ export function createScene(host, callbacks) {
   let inspected = null;
   let turning = null;
   let lastPush = 0;
+  let elapsed = 0, lastTrail = 0, lastImpact = -10;
+  const bodies = new Map(objects.map(entry=>[entry.body,entry]));
   const turn = new THREE.Quaternion();
   const turnEuler = new THREE.Euler(0, 0, 0, "YXZ");
   const lightAim = new THREE.Vector2();
+  const warmWhite = new THREE.Color(0xfff4e5);
+  function impact(event) {
+    if (motion.matches || inspected || elapsed-lastImpact < .12) return;
+    const speed = Math.abs(event.contact.getImpactVelocityAlongNormal());
+    if (speed < 1.7) return;
+    const entry = bodies.get(event.target);
+    const offset = event.contact.bi === entry.body ? event.contact.ri : event.contact.rj;
+    const point = entry.body.position.vadd(offset);
+    entry.energy = Math.min(1.4,speed*.17);
+    sparks.emit(point,accents[entry.id],20,Math.min(5,speed));
+    field.pulse(point,entry.energy);
+    lastImpact=elapsed;
+  }
+  for (const {body} of objects) body.addEventListener("collide",impact);
 
   function place() {
     release();
-    objects.forEach(({id,body,mesh,home}) => {
+    elapsed=0; lastImpact=-10; lastTrail=0;
+    field.reset(); sparks.reset();
+    ndc.set(0,0); lightAim.set(0,0);
+    objects.forEach(entry => {
+      const {id,body,mesh,home,model,cuff} = entry;
+      entry.energy=0; entry.strength=0;
+      model.rotation.set(0,0,0); model.position.z=0;
+      if (cuff) cuff.rotation.z=2.47;
       const config = placements[id];
       const [x,y] = config[portrait ? "mobile" : "desktop"];
       body.position.set((x-.5)*w,(.5-y)*h,0);
@@ -175,17 +205,18 @@ export function createScene(host, callbacks) {
     width = rect.width; height = rect.height;
     portrait = window.matchMedia("(max-aspect-ratio: 4/5)").matches;
     const aspect = width/height;
-    h = portrait ? Math.max(8.1/aspect,10.8) : Math.max(7.8,15.2/aspect);
+    h = portrait ? Math.max(8.4/aspect,10.8) : Math.max(7.95,13.3/aspect);
     w = h*aspect;
     camera.aspect = aspect;
     camera.position.z = .5*h/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, portrait ? 1.65 : 2));
     renderer.setSize(width,height,false);
-    walls[0].position.x = (portrait ? -.50 : -.185)*w;
+    field.resize(w,h);
+    walls[0].position.x = -.50*w;
     walls[1].position.x = .50*w;
     walls[2].position.y = -.50*h;
-    walls[3].position.y = (portrait ? .30 : .50)*h;
+    walls[3].position.y = .50*h;
     walls[4].position.z = -1.86;
     walls[5].position.z = 2.95;
     walls.forEach(wall=>{wall.aabbNeedsUpdate = true;});
@@ -207,9 +238,11 @@ export function createScene(host, callbacks) {
     }
     const dt = Math.max(1/120,Math.min((now-lastTime)/1000,1/24));
     lastTime = now;
+    const animationTime = motion.matches ? 0 : dt;
+    elapsed += animationTime;
     for (const [index,{body,home,id}] of objects.entries()) {
       // A soft depth spring keeps released pieces suspended over the shadow plane.
-      const phase = now*.00057+index*1.8;
+      const phase = elapsed*.57+index*1.8;
       const drift = motion.matches || inspected || drag?.id === id ? 0 : .13;
       body.force.z += ((drift*Math.sin(phase)-body.position.z)*7-body.velocity.z*3)*body.mass;
       if (!motion.matches && !inspected && drag?.id !== id && now-lastPush > 1500) {
@@ -229,26 +262,41 @@ export function createScene(host, callbacks) {
       mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
       const detailZ = 1.3;
       const depthScale = 1-detailZ/camera.position.z;
-      const centerX = portrait ? 0 : .16*w*depthScale;
-      const centerY = portrait ? -.12*h*depthScale : 0;
-      mesh.position.x += (centerX-mesh.position.x)*entry.detail;
-      mesh.position.y += (centerY-mesh.position.y)*entry.detail;
+      mesh.position.x *= 1-entry.detail;
+      mesh.position.y *= 1-entry.detail;
       mesh.position.z += (detailZ-mesh.position.z)*entry.detail;
       mesh.quaternion.slerp(entry.orientation,entry.detail);
-      const extent = Math.min(w*(portrait ? .83 : .49), h*(portrait ? .52 : .81))*depthScale;
+      const extent = Math.min(w*(portrait ? .73 : .64), h*.72)*depthScale;
       const scale = THREE.MathUtils.lerp(placements[id].scale, extent/entry.diameter, entry.detail);
       mesh.scale.setScalar(scale * entry.visibility);
       mesh.visible = entry.visibility > .009;
-      const phase = motion.matches ? 0 : Math.sin(now*.00063 + index*1.7);
+      const phase = motion.matches ? 0 : Math.sin(elapsed*.63 + index*1.7);
       model.rotation.x = .05*phase; model.rotation.y = .074*phase;
+      const held = drag?.id === id;
+      const engaged = selected || held || hover === id;
+      entry.energy *= Math.exp(-dt*2.3);
+      const power = Math.min(1.5,(engaged ? .72 : .08)+(motion.matches ? 0 : entry.energy));
+      entry.strength = THREE.MathUtils.lerp(entry.strength,power,blend);
+      entry.signature.material.uniforms.time.value = elapsed;
+      entry.signature.material.uniforms.power.value = entry.strength;
+      if (!motion.matches) {
+        if (id === "lyric") model.rotation.z += dt*(.17+entry.strength*.70);
+        if (id === "ribbon") model.position.z = held ? -.15 : -.085*entry.energy;
+        if (entry.cuff) entry.cuff.rotation.z = 2.47+Math.sin(elapsed*2.2)*(.05+.24*entry.strength);
+      }
       moving ||= body.velocity.lengthSquared()+body.angularVelocity.lengthSquared() > .0008;
     }
     lightAim.lerp(ndc,blend);
+    field.update(animationTime,lightAim);
+    sparks.update(animationTime,renderer.getPixelRatio(),motion.matches);
     scene.environmentRotation.y = -.17 + lightAim.x*.32;
     scene.environmentRotation.x = lightAim.y*.10;
-    if (inspected) {
-      const {x,y,z} = inspected.mesh.position;
-      inspectionLight.position.set(x-2+lightAim.x,y+2+lightAim.y,z+3);
+    const lit = inspected || objects.find(entry => entry.id === (drag?.id || hover));
+    inspectionLight.intensity = lit ? 5+lit.strength*4 : 0;
+    if (lit) {
+      const {x,y,z} = lit.mesh.position;
+      inspectionLight.color.setHex(accents[lit.id]).lerp(warmWhite,.63);
+      inspectionLight.position.set(x-1.4+lightAim.x,y+1.5+lightAim.y,z+2.9);
     }
     renderer.render(scene,camera);
     if (drag || moving || !motion.matches) raf = requestAnimationFrame(frame);
@@ -257,8 +305,6 @@ export function createScene(host, callbacks) {
   function pointer(event) {
     const bounds = canvas.getBoundingClientRect();
     const x = (event.clientX-bounds.left)/width, y = (event.clientY-bounds.top)/height;
-    host.style.setProperty("--hit-x", (x*width) + "px");
-    host.style.setProperty("--hit-y", (y*height) + "px");
     ndc.set(x*2-1,1-y*2);
     return new Vec3((x-.5)*w,(.5-y)*h,0);
   }
@@ -274,17 +320,26 @@ export function createScene(host, callbacks) {
     if (hover === id) return;
     hover = id;
     canvas.style.cursor = id ? "grab" : "auto";
-    callbacks.hover(id);
+    wake();
   }
   function move(event) {
     if (!event.isPrimary || (drag && event.pointerId !== drag.pointerId)) return;
     const point = pointer(event);
+    if (previous && !motion.matches && elapsed-lastTrail > .042) {
+      const dx=point.x-previous.x, dy=point.y-previous.y;
+      if (dx*dx+dy*dy > .004) {
+        const id=inspected?.id || drag?.id || hover;
+        sparks.emit(point,accents[id] ?? 0x85dee7,id ? 8 : 4,id ? 1.3 : .55,-dx*.9,-dy*.9);
+        lastTrail=elapsed;
+      }
+    }
     if (inspected) {
       if (turning && turning.id === event.pointerId) {
         rotate((event.clientX-turning.x)*.011,(event.clientY-turning.y)*.011);
         turning.x = event.clientX;
         turning.y = event.clientY;
       }
+      previous=point;
       wake();
       return;
     }
@@ -301,7 +356,8 @@ export function createScene(host, callbacks) {
       if (previous && event.pointerType !== "touch") {
         const dx = point.x-previous.x, dy = point.y-previous.y, length = dx*dx+dy*dy;
         if (length > .0001) {
-          for (const {body} of objects) {
+          for (const entry of objects) {
+            const {body} = entry;
             const t = THREE.MathUtils.clamp(((body.position.x-previous.x)*dx+(body.position.y-previous.y)*dy)/length,0,1);
             const rx = previous.x+t*dx-body.position.x, ry = previous.y+t*dy-body.position.y;
             const reach = body.boundingRadius*.86;
@@ -309,6 +365,7 @@ export function createScene(host, callbacks) {
             if (amount === 0) continue;
             const gain = Math.min(2.9,3.1/Math.sqrt(length))*amount*(motion.matches ? .55 : 1);
             body.applyImpulse(new Vec3(dx*gain,dy*gain,.06*amount),new Vec3(rx,ry,.38));
+            entry.energy=Math.min(1.35,entry.energy+Math.sqrt(length)*amount);
             lastPush = performance.now();
             wake();
           }
@@ -319,15 +376,34 @@ export function createScene(host, callbacks) {
   }
   function down(event) {
     if (!event.isPrimary || event.button !== 0) return;
+    const point = pointer(event);
     if (inspected) {
+      inspected.energy=1;
+      if (!motion.matches) field.pulse(point,.8);
       turning = {id:event.pointerId,x:event.clientX,y:event.clientY};
       canvas.setPointerCapture(event.pointerId);
       canvas.style.cursor = "grabbing";
       return;
     }
-    pointer(event);
     const hit = pick();
-    if (!hit) return;
+    if (!motion.matches) {
+      field.pulse(point,hit ? 1.1 : 1.5);
+      sparks.emit(hit?.point || point,hit ? accents[hit.entry.id] : 0x93ede6,hit ? 26 : 38,hit ? 2.6 : 3.6);
+    }
+    if (!hit) {
+      // A tap in the water sends a radial impulse through the floating pieces.
+      for (const entry of objects) {
+        const delta = entry.body.position.vsub(point);
+        const distance = Math.max(.3,delta.length());
+        const strength = Math.max(0,1-distance/6)*(motion.matches ? .5 : 2.4);
+        entry.body.applyImpulse(new Vec3(delta.x/distance*strength,delta.y/distance*strength,.15*strength));
+        entry.energy=Math.max(entry.energy,strength*.65);
+      }
+      lastPush=performance.now();
+      wake();
+      return;
+    }
+    hit.entry.energy=1;
     const {body} = hit.entry;
     handle.position.copy(hit.point);
     const joint = new PointToPointConstraint(body,body.pointToLocalFrame(hit.point),handle,new Vec3(),70*body.mass);
@@ -353,6 +429,12 @@ export function createScene(host, callbacks) {
     lastPush = performance.now();
     if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     canvas.style.cursor = hover ? "grab" : "auto";
+    if (moved && event?.type === "pointerup" && !motion.matches) {
+      const entry=objects.find(object=>object.id===id);
+      entry.energy=1.3;
+      field.pulse(entry.body.position,1.15);
+      sparks.emit(entry.body.position,accents[id],28,3.1);
+    }
     if (event?.type === "pointerup" && !moved) callbacks.inspect(id);
     previous = null;
     wake();
@@ -367,9 +449,10 @@ export function createScene(host, callbacks) {
   function focus(id) {
     release();
     inspected = objects.find(entry=>entry.id===id);
-    inspectionLight.intensity = inspected ? 5 : 0;
     if (inspected) {
       inspected.orientation.setFromEuler(new THREE.Euler(...placements[id].rotation));
+      inspected.energy=1;
+      if (!motion.matches) field.pulse(inspected.body.position,.9);
     }
     setHover(null);
     canvas.style.cursor = inspected ? "grab" : "auto";
@@ -396,10 +479,11 @@ export function createScene(host, callbacks) {
     cancelAnimationFrame(raf); observer.disconnect();
     document.removeEventListener("visibilitychange",wake);
     motion.removeEventListener("change",wake);
+    for (const {body} of objects) body.removeEventListener("collide",impact);
     for (const [name,fn] of Object.entries(listeners)) canvas.removeEventListener(name,fn);
     const resources = new Set();
     scene.traverse(node => {
-      if (!node.isMesh) return;
+      if (!node.isMesh && !node.isPoints) return;
       resources.add(node.geometry);
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       for (const mat of materials) {

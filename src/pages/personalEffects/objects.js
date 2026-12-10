@@ -100,10 +100,12 @@ function keycap() {
   box(group,.28,.082,.016,.012,socket,0,0,-.663);
   box(group,.082,.28,.016,.012,socket,0,0,-.663);
   decal(group, 1.69, 1.40, 0, 0, .469, texture(620, 510, ctx => {
-    ctx.fillStyle = "#fff1d7";
-    ctx.font = '500 236px "Arial", sans-serif'; ctx.fillText("⌘", 36, 275);
-    ctx.font = "600 43px sans-serif"; ctx.fillText("command", 45, 447);
-    ctx.font = "bold 21px monospace"; ctx.textAlign = "right"; ctx.fillText("RIBBON", 572, 67);
+    ctx.translate(310,255); ctx.lineWidth=16; ctx.strokeStyle="#fff2d6";
+    ctx.strokeRect(-51,-51,102,102);
+    for (const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+      ctx.save(); ctx.scale(x,y); ctx.beginPath(); ctx.moveTo(51,51); ctx.lineTo(83,51);
+      ctx.arc(83,83,32,-Math.PI/2,Math.PI); ctx.closePath(); ctx.stroke(); ctx.restore();
+    }
   }));
   return group;
 }
@@ -125,10 +127,11 @@ function record() {
     ctx.beginPath(); ctx.arc(0,0,154,0,tau); ctx.fillStyle = "#f1dfbc"; ctx.fill();
     ctx.save(); ctx.beginPath(); ctx.arc(0,0,153,0,tau); ctx.clip();
     ctx.fillStyle = "#ed6737"; ctx.fillRect(-155,29,310,126);
-    ctx.fillStyle = "#201c19"; ctx.textAlign = "center";
-    ctx.font = "bold 32px sans-serif"; ctx.fillText("LYRIC LEARNER", 0,-57);
-    ctx.font = "bold 13px monospace"; ctx.fillText("MARKOV SERIES", 0,-32);
-    ctx.fillText("33 ⅓ RPM     SIDE A",0,76);
+    ctx.strokeStyle = "#332738"; ctx.lineWidth = 8;
+    for (let i=0;i<6;i++) {
+      ctx.beginPath(); ctx.arc(-98,-90,45+i*21,-1.4,1.45); ctx.stroke();
+    }
+    ctx.fillStyle="#e7bd98"; ctx.beginPath(); ctx.arc(92,69,28,0,tau); ctx.fill();
     ctx.restore();
   });
   // The groove tangent changes around the spindle. Encode it in UV space so the
@@ -154,12 +157,6 @@ function record() {
   part(group, disc, face, 0, 0, .045);
   const back = part(group, disc, face, 0, 0, -.045);
   back.rotation.y = Math.PI;
-  const reverseLabel = decal(group,.55,.11,0,-.25,-.048,texture(240,48,ctx => {
-    ctx.fillStyle = "#ed6737"; ctx.fillRect(0,0,240,48);
-    ctx.fillStyle = "#201c19"; ctx.textAlign = "center"; ctx.font = "bold 23px monospace";
-    ctx.fillText("33 ⅓ RPM   SIDE B",120,30);
-  }));
-  reverseLabel.rotation.y = Math.PI;
   rim(group, r - .024, .041, surface(0x222226,.38,.27), 0, 0, 0);
   rim(group, hole, .014, surface(0xc6b79c,.3,.36), 0, 0, .026);
   return group;
@@ -175,8 +172,8 @@ function sensor() {
       const x = 120 + 19 * i;
       ctx.beginPath(); ctx.moveTo(x,92); ctx.lineTo(x,221+i*3); ctx.lineTo(x+58,279+i*3); ctx.lineTo(590+i*17,279+i*3); ctx.lineTo(635+i*17,325+i*3); ctx.stroke();
     }
-    ctx.fillStyle = "#e5e7d6"; ctx.font = "bold 24px monospace"; ctx.fillText("BIOPROTECT", 51,368);
-    ctx.font = "18px monospace"; ctx.fillText("TRIG    ECHO", 655,369);
+    ctx.fillStyle = "#c5ccae";
+    for (let i=0;i<5;i++) ctx.fillRect(62+i*20,344,10,13);
   });
   decal(group,2.64,1.32,0,0,.076,print);
   const grille = texture(256, 256, (ctx,w,h) => {
@@ -216,7 +213,8 @@ function sensor() {
       ctx.beginPath(); ctx.moveTo(46,62+i*12); ctx.lineTo(230+i*9,62+i*12);
       ctx.lineTo(285+i*9,117+i*12); ctx.lineTo(685-i*8,117+i*12); ctx.stroke();
     }
-    ctx.fillStyle="#e0dfcd"; ctx.font="24px monospace"; ctx.fillText("BIOPROTECT  /  ARRAY",45,345);
+    ctx.fillStyle="#c9c5a9";
+    for (let i=0;i<4;i++) ctx.fillRect(45+i*28,328,16,12);
   }));
   reverse.rotation.y = Math.PI;
   for (const x of [-.78,-.58,.58,.78,-.25,-.085,.085,.25]) {
@@ -237,6 +235,7 @@ function hinge() {
   }
   for (const [angle,z] of [[.32,-.095],[2.47,.095]]) {
     const arm = new THREE.Group(); group.add(arm); arm.rotation.z = angle;
+    if (angle > 2) arm.name="moving-cuff";
     const shape = roundedOutline(.48,1.85,.23);
     const slot = new THREE.Path(); slot.absellipse(0,.05,.091,.43,0,tau,true);
     shape.holes.push(slot);

@@ -3,26 +3,38 @@ import { Link } from "react-router-dom";
 import { collection } from "./collection";
 import "./PersonalEffects.css";
 
+const paths = {
+  home: "m3 8.5 9-5 9 5-9 5z M3 12l9 5 9-5 M3 15.5l9 5 9-5",
+  portrait: "M9 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M5 20c0-4 3-7 7-7s7 3 7 7",
+  ortho: "m5 5 5.5 7m2.5 1 6-5 M3 6l4-3 M17 6l4 4 M9 14a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+  ribbon: "M8 8h8v8H8z M8 8H5.5A2.5 2.5 0 1 1 8 5.5z M16 8V5.5A2.5 2.5 0 1 1 18.5 8z M16 16h2.5a2.5 2.5 0 1 1-2.5 2.5z M8 16v2.5A2.5 2.5 0 1 1 5.5 16z",
+  lyric: "M2.5 12a9.5 9.5 0 1 0 19 0 9.5 9.5 0 1 0-19 0 M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M5.5 12A6.5 6.5 0 0 1 12 5.5",
+  sensor: "M2.5 7h19v10h-19z M5 12a2.6 2.6 0 1 0 5.2 0 2.6 2.6 0 1 0-5.2 0 M13.8 12a2.6 2.6 0 1 0 5.2 0 2.6 2.6 0 1 0-5.2 0 M9 17v3m3-3v3m3-3v3",
+  reset: "M4 9a8.2 8.2 0 1 1-.2 5 M4 3.5V9h5.5",
+  close: "m6 6 12 12M18 6 6 18",
+  project: "M6 18 18 6 M7 6h11v11",
+};
+
+function Glyph({name}) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+}
+
+const turns = {ArrowLeft:[-.2,0], ArrowRight:[.2,0], ArrowUp:[0,-.2], ArrowDown:[0,.2]};
+
 export default function PersonalEffects() {
   const mount = useRef(null);
   const controller = useRef(null);
-  const indexButton = useRef(null);
-  const [indexOpen, setIndexOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [mode, setMode] = useState("loading");
-  const [hover, setHover] = useState(null);
-  const item = collection.find((entry) => entry.id === selected);
-  const itemIndex = collection.indexOf(item);
+  const item = collection.find(entry => entry.id === selected);
 
   useEffect(() => {
     let active = true;
-    const node = mount.current;
-    import("./scene").then(({ createScene }) => {
+    import("./scene").then(({createScene}) => {
       if (!active) return;
-      controller.current = createScene(node, {
-        inspect(id) { setSelected(id); setIndexOpen(false); },
-        hover: setHover,
-        unavailable() { setHover(null); setMode("poster"); },
+      controller.current = createScene(mount.current, {
+        inspect: setSelected,
+        unavailable() { setSelected(null); setMode("poster"); },
       });
       setMode("interactive");
     }).catch(() => { if (active) setMode("poster"); });
@@ -38,91 +50,37 @@ export default function PersonalEffects() {
   }, [selected, mode]);
 
   useEffect(() => {
-    if (!indexOpen && !selected) return;
-    const dismiss = (event) => {
-      if (event.key !== "Escape") return;
-      if (indexOpen) setIndexOpen(false);
-      else setSelected(null);
-      indexButton.current?.focus();
-    };
-    window.addEventListener("keydown", dismiss);
-    return () => window.removeEventListener("keydown", dismiss);
-  }, [indexOpen, selected]);
-
-  function inspect(id) {
-    setSelected(id);
-    setIndexOpen(false);
-    indexButton.current?.focus();
-  }
-
-  function reset() {
-    controller.current?.reset();
-    setSelected(null);
-    setIndexOpen(false);
-    setHover(null);
-  }
+    if (!selected) return;
+    function onKey(event) {
+      if (event.key === "Escape") {
+        setSelected(null);
+        mount.current?.focus({preventScroll:true});
+      } else if (turns[event.key]) {
+        event.preventDefault();
+        controller.current?.rotate(...turns[event.key]);
+      }
+    }
+    window.addEventListener("keydown",onKey);
+    return () => window.removeEventListener("keydown",onKey);
+  }, [selected]);
 
   return (
-    <main className={'effects' + (item ? " effects--inspection" : "")}>
-      <header className="effects__header">
-        <Link className="effects__brand" to="/" aria-label="Arun Eswara, home">
-          <span className="effects__mark" aria-hidden="true"><i /><i /><i /></span> Arun Eswara
-        </Link>
-        <div className="effects__navigation">
-          <Link to="/new2" className="effects__portrait-link" aria-label="Particle portrait"><span>Particle </span>portrait ↗</Link>
-          <div className="effects__index-wrap" onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setIndexOpen(false);
-          }}>
-            <button className="effects__index-button" ref={indexButton} aria-label="Object index" aria-expanded={indexOpen} aria-controls="effects-index" onClick={() => setIndexOpen(!indexOpen)}>
-              <span className="effects__index-icon" aria-hidden="true">☷</span> Object index <span className="effects__count">{String(collection.length).padStart(2,"0")}</span>
-            </button>
-            {indexOpen && <nav className="effects__index" id="effects-index" aria-label="Object index">
-              {collection.map((entry, i) => <button key={entry.id} onClick={() => inspect(entry.id)}>
-                <small>0{i + 1}</small><span>{entry.object}<small>{entry.project}</small></span><span aria-hidden="true">↗</span>
-              </button>)}
-            </nav>}
-          </div>
-        </div>
-      </header>
-      <div className="effects__exhibit">
-        <div className={'effects__stage effects__stage--' + mode} ref={mount}
-          role={item && mode === "interactive" ? "group" : undefined}
-          aria-label={item && mode === "interactive" ? `Turn the ${item.object} with the arrow keys` : undefined}
-          tabIndex={item && mode === "interactive" ? 0 : undefined}
-          onKeyDown={(event) => {
-            const axes = { ArrowLeft:[-.18,0], ArrowRight:[.18,0], ArrowUp:[0,-.18], ArrowDown:[0,.18] };
-            if (item && axes[event.key]) {
-              event.preventDefault();
-              controller.current?.rotate(...axes[event.key]);
-            }
-          }}>
-          {hover && <span className="effects__label">{collection.find((entry) => entry.id === hover)?.object} ↗</span>}
-        </div>
-        <div className={'effects__copy' + (item ? " effects__copy--detail" : "")} aria-live="polite">
-          {item ? <div key={item.id} className="effects__entry">
-            <button className="effects__back" onClick={() => { setSelected(null); indexButton.current?.focus(); }}>← Collection</button>
-            <div className="effects__object-name">{item.object}</div>
-            <h1>{item.project}</h1>
-            <p>{item.detail}</p>
-            <Link className="effects__article" to={'/blog-inner/' + item.article}>Read project <span aria-hidden="true">↗</span></Link>
-            <div className="effects__pager" aria-label="Browse objects">
-              <button aria-label="Previous object" onClick={() => setSelected(collection[(itemIndex+collection.length-1)%collection.length].id)}>←</button>
-              <span>{itemIndex+1} / {collection.length}</span>
-              <button aria-label="Next object" onClick={() => setSelected(collection[(itemIndex+1)%collection.length].id)}>→</button>
-            </div>
-          </div> : <div className="effects__entry">
-            <h1>Personal<br /><em>effects<span>.</span></em></h1>
-            <p>Four objects from my work in software, sound, and assistive technology.</p>
-          </div>}
-        </div>
-      </div>
-      <footer className="effects__footer">
-        <span className="effects__guide">
-          <i aria-hidden="true" />
-          {mode === "poster" ? "Explore the object index" : item ? "Drag to turn the object" : <><span className="effects__desktop-guide">Move to push · Drag to lift · Click to inspect</span><span className="effects__touch-guide">Drag to lift · Tap to inspect</span></>}
-        </span>
-        {mode === "interactive" && <button className="effects__reset" onClick={reset}><span aria-hidden="true">↺</span> Reset scene</button>}
-      </footer>
+    <main className="effects" aria-label="Personal effects">
+      <div className={'effects__stage effects__stage--' + mode} ref={mount}
+        role="group" tabIndex={0} aria-label={item ? item.object + ". Drag or use arrow keys to turn. Escape returns to the collection." : "Floating project objects. Sweep to push, drag to lift, or tap to inspect. The controls below also select each object."} />
+      <Link className="effects__control effects__home" to="/" aria-label="Arun Eswara, home"><Glyph name="home" /></Link>
+      <Link className="effects__control effects__portrait" to="/new2" aria-label="Particle portrait"><Glyph name="portrait" /></Link>
+      <nav className="effects__dock" aria-label="Project objects">
+        {collection.map(entry => mode === "poster" ? (
+          <Link key={entry.id} className="effects__control" aria-label={entry.project} to={'/blog-inner/' + entry.article}><Glyph name={entry.id} /></Link>
+        ) : (
+          <button key={entry.id} className="effects__control" aria-label={entry.object} aria-pressed={selected === entry.id}
+            onClick={() => setSelected(selected === entry.id ? null : entry.id)}><Glyph name={entry.id} /></button>
+        ))}
+      </nav>
+      {item && <Link className="effects__control effects__project" aria-label={'Open ' + item.project + ' project'} to={'/blog-inner/' + item.article}><Glyph name="project" /></Link>}
+      {mode === "interactive" && <button className="effects__control effects__reset" aria-label={item ? "Close inspection" : "Reset scene"}
+        onClick={() => { if (item) setSelected(null); else controller.current?.reset(); }}><Glyph name={item ? "close" : "reset"} /></button>}
     </main>
   );
 }
