@@ -4,10 +4,16 @@ import { createObjects } from "./objects";
 import { accents, makeLightField, makeSignature, makeSparks } from "./optics";
 
 const placements = {
-  ortho:  { desktop: [.29,.30], mobile: [.32,.215], rotation: [.61,-.49,-1.04], mass: 2.8, scale: 1.28 },
-  ribbon: { desktop: [.35,.72], mobile: [.28,.60], rotation: [-.28,-.47,-.30], mass: 1.1, scale: 1.25 },
-  lyric:  { desktop: [.666,.32], mobile: [.655,.405], rotation: [.80,-.42,-.23], mass: 1.45, scale: 1.29 },
-  sensor: { desktop: [.70,.73], mobile: [.68,.768], rotation: [.49,-.30,.27], mass: 1.85, scale: 1.18 },
+  ortho:     { desktop: [.48,.16], mobile: [.70,.11], rotation: [.61,-.49,-1.04], mass: 2.8, scale: 1.07 },
+  ribbon:    { desktop: [.24,.81], mobile: [.23,.69], rotation: [-.28,-.47,-.30], mass: 1.1, scale: 1.04 },
+  lyric:     { desktop: [.62,.48], mobile: [.72,.31], rotation: [.80,-.42,-.23], mass: 1.45, scale: 1.03 },
+  sensor:    { desktop: [.79,.84], mobile: [.73,.91], rotation: [.49,-.30,.27], mass: 1.85, scale: .99 },
+  stopwatch: { desktop: [.86,.46], mobile: [.72,.51], rotation: [.16,-.28,-.25], mass: .86, scale: 1.05 },
+  letter:    { desktop: [.21,.19], mobile: [.27,.09], rotation: [.30,.13,.15], mass: .65, scale: 1.02 },
+  pen:       { desktop: [.12,.49], mobile: [.73,.71], rotation: [.16,-.15,-.67], mass: .53, scale: 1.04 },
+  clipboard: { desktop: [.50,.83], mobile: [.30,.89], rotation: [.24,-.22,-.16], mass: 1.15, scale: .96 },
+  die:       { desktop: [.76,.15], mobile: [.24,.30], rotation: [.53,-.62,.12], mass: 1.05, scale: 1.03 },
+  motor:     { desktop: [.36,.50], mobile: [.28,.49], rotation: [.48,-.55,-.30], mass: 1.35, scale: 1.03 },
 };
 
 function studioReflection(renderer) {
@@ -41,10 +47,13 @@ function addCollider(body, id, scale) {
     rotation.setFromEuler(0,0,angle);
     body.addShape(new Box(new Vec3(w*scale/2,h*scale/2,d*scale/2)),new Vec3(x*scale,y*scale,z*scale),rotation);
   }
-  if (id === "lyric") {
+  function cylinder(radius,depth,offsetY=0,alongZ=true) {
     const rotation = new Quaternion();
-    rotation.setFromEuler(Math.PI/2,0,0);
-    body.addShape(new Cylinder(1.75*scale,1.75*scale,.10*scale,32),new Vec3(),rotation);
+    if (alongZ) rotation.setFromEuler(Math.PI/2,0,0);
+    body.addShape(new Cylinder(radius*scale,radius*scale,depth*scale,32),new Vec3(0,offsetY*scale,0),rotation);
+  }
+  if (id === "lyric") {
+    cylinder(1.75,.10);
   } else if (id === "ortho") {
     for (const angle of [.32,2.47]) {
       block(.50,1.85,.30, .5-Math.sin(angle)*.82, Math.cos(angle)*.82,0,angle);
@@ -53,7 +62,24 @@ function addCollider(body, id, scale) {
   } else if (id === "sensor") {
     block(2.8,1.47,.16);
     block(2.34,.99,.48,0,.1,.32);
-  } else block(2.25,1.92,.85);
+  } else if (id === "ribbon") {
+    block(2.25,1.92,.85);
+  } else if (id === "stopwatch") {
+    cylinder(1.03,.34);
+    block(.45,.42,.18,0,1.24);
+  } else if (id === "letter") {
+    block(2.83,1.79,.15);
+  } else if (id === "pen") {
+    cylinder(.20,2.86,-.22,false);
+    block(.21,.63,.10,0,1.50);
+  } else if (id === "clipboard") {
+    block(1.94,2.70,.25);
+  } else if (id === "die") {
+    block(1.58,1.58,1.58);
+  } else if (id === "motor") {
+    block(1.84,1.32,1.15,-.18);
+    block(.72,.30,.30,1.08);
+  }
 }
 
 function objectDiameter(model) {
@@ -123,7 +149,7 @@ export function createScene(host, callbacks) {
     if (id === "ortho") model.position.x = .5;
     const diameter = objectDiameter(model);
     const signature = makeSignature(id);
-    model.add(signature);
+    if (signature) model.add(signature);
     mesh.add(model);
     mesh.scale.setScalar(scale);
     scene.add(mesh);
@@ -145,7 +171,7 @@ export function createScene(host, callbacks) {
   const ndc = new THREE.Vector2();
   const roots = objects.map(entry=>entry.mesh);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let width, height, w, h, portrait;
+  let width, height, w, h, portrait, topInset, usableHeight;
   let raf = 0, lastTime = 0, disposed = false;
   let drag = null, previous = null, hover = null;
   let moving = false;
@@ -184,7 +210,9 @@ export function createScene(host, callbacks) {
       if (cuff) cuff.rotation.z=2.47;
       const config = placements[id];
       const [x,y] = config[portrait ? "mobile" : "desktop"];
-      body.position.set((x-.5)*w,(.5-y)*h,0);
+      // Distribute the objects within the space between the icon controls.
+      const screenY = (topInset+y*usableHeight)/height;
+      body.position.set((x-.5)*w,(.5-screenY)*h,0);
       home.copy(body.position);
       body.quaternion.setFromEuler(...config.rotation);
       body.velocity.setZero(); body.angularVelocity.setZero();
@@ -205,7 +233,11 @@ export function createScene(host, callbacks) {
     width = rect.width; height = rect.height;
     portrait = window.matchMedia("(max-aspect-ratio: 4/5)").matches;
     const aspect = width/height;
-    h = portrait ? Math.max(8.4/aspect,10.8) : Math.max(7.95,13.3/aspect);
+    topInset = width <= 610 ? 62 : 18;
+    const bottomInset = width <= 610 ? 120 : 66;
+    usableHeight = Math.max(1,height-topInset-bottomInset);
+    const rowsHeight = portrait ? 14.8 : 8.7;
+    h = Math.max((portrait ? 8.6 : 18.4)/aspect,rowsHeight*height/usableHeight);
     w = h*aspect;
     camera.aspect = aspect;
     camera.position.z = .5*h/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
@@ -277,8 +309,10 @@ export function createScene(host, callbacks) {
       entry.energy *= Math.exp(-dt*2.3);
       const power = Math.min(1.5,(engaged ? .72 : .08)+(motion.matches ? 0 : entry.energy));
       entry.strength = THREE.MathUtils.lerp(entry.strength,power,blend);
-      entry.signature.material.uniforms.time.value = elapsed;
-      entry.signature.material.uniforms.power.value = entry.strength;
+      if (entry.signature) {
+        entry.signature.material.uniforms.time.value = elapsed;
+        entry.signature.material.uniforms.power.value = entry.strength;
+      }
       if (!motion.matches) {
         if (id === "lyric") model.rotation.z += dt*(.17+entry.strength*.70);
         if (id === "ribbon") model.position.z = held ? -.15 : -.085*entry.energy;

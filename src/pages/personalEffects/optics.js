@@ -1,6 +1,9 @@
 import * as THREE from "three";
 
-export const accents = {ortho:0xffba69, ribbon:0xff7141, lyric:0xadadff, sensor:0x75ffe2};
+export const accents = {
+  ortho:0xffba69, ribbon:0xff7141, lyric:0xadadff, sensor:0x75ffe2,
+  stopwatch:0xf1d398, letter:0xef9c91, pen:0x84d7b6, clipboard:0xa9dfd0, die:0xb4c2ff, motor:0xf3c876,
+};
 const tau = Math.PI*2;
 
 // A sheet behind the shadow catcher catches ripples in the light. Pointer impulses
@@ -75,6 +78,7 @@ export function makeLightField() {
 // solid and come back into view as the viewer turns the object over.
 export function makeSignature(id) {
   const bands = {ortho:5,ribbon:5,lyric:7,sensor:10}[id];
+  if (!bands) return null;
   const steps=180, positions=[], indices=[];
   for (let band=0;band<bands;band++) {
     const start=positions.length/3;

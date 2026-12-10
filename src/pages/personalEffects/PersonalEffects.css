@@ -45,6 +45,12 @@
 }
 .effects__dock .effects__control { background: transparent; border: 1px solid transparent; }
 .effects__dock .effects__control[aria-pressed=true] { color: #163137; background: #c9e5dc; }
+@media (max-width: 610px) {
+  .effects__dock { display: grid; grid-template-columns: repeat(5, 44px); border-radius: 26px; }
+  .effects__reset, .effects__project { bottom: auto; top: max(var(--edge), env(safe-area-inset-top)); }
+  .effects__reset { right: calc(max(var(--edge), env(safe-area-inset-right)) + 50px); }
+  .effects__project { left: calc(max(var(--edge), env(safe-area-inset-left)) + 50px); }
+}
 @media (max-aspect-ratio: 4/5) {
   .effects__stage--loading, .effects__stage--poster { background-image: url("/new1-objects-mobile.webp"); }
 }
