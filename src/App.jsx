@@ -9,15 +9,17 @@ import ASCIICursorWave from "./components/Animation_code/ASCIICursorWave";
 
 function AppFrame() {
   const isLivingBiography = useMatch("/new");
+  const isPersonalEffects = useMatch("/new1");
+  const isImmersive = isLivingBiography || isPersonalEffects;
 
   return (
-    <div className={isLivingBiography ? "app-shell app-shell--immersive" : "app-shell"}>
+    <div className={isImmersive ? "app-shell app-shell--immersive" : "app-shell"}>
       <Scroll />
-      {!isLivingBiography && <ASCIICursorWave />}
+      {!isImmersive && <ASCIICursorWave />}
 
-      {!isLivingBiography && <Header />}
+      {!isImmersive && <Header />}
       <Routes />
-      {!isLivingBiography && <Footer />}
+      {!isImmersive && <Footer />}
       <ToastContainer />
     </div>
   );
