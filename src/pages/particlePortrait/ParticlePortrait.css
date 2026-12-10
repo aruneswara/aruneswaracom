@@ -1,98 +1,82 @@
 .portrait {
   --p-ink: #e5eeee;
-  --p-muted: #99abad;
   --p-accent: #9debd5;
   --p-edge: clamp(20px, 4.8vw, 88px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
   height: 100svh;
-  min-height: 360px;
+  min-height: 280px;
   overflow: hidden;
   isolation: isolate;
   position: relative;
-  background: radial-gradient(ellipse at 64% 46%, #142329 0%, #0c151a 37%, #080d10 72%, #060b0e);
+  background: radial-gradient(ellipse at 62% 33%, #20333b -7%, #13242d 22%, #0a141b 52%, #060a0f 88%);
   color: var(--p-ink);
-  font: 500 15px/1.4 "Effects Sans", "Poppins", sans-serif;
   cursor: auto;
 }
 .app-shell:has(.portrait) { background: #080d10; }
-.app-shell .portrait :is(a,button) { color: var(--p-ink); cursor: pointer; }
-.portrait a { text-decoration: none; }
-.portrait button { border: 0; background: none; font: inherit; }
 .portrait__header, .portrait__footer {
-  z-index: 1;
   position: relative;
-  margin: 0 var(--p-edge);
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  margin: 0 var(--p-edge);
 }
-.portrait__header { padding: clamp(16px,2.6vh,30px) 0; border-bottom: 1px solid #c3e7e526; }
-.portrait__name { font-size: clamp(19px,1.5vw,27px); font-weight: 700; letter-spacing: -.055em; }
-.portrait__other { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.portrait__other span { color: var(--p-accent); font-size: 17px; }
+.portrait__header {
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid #c3e7e526;
+}
+.portrait__footer {
+  justify-content: center;
+  min-height: clamp(60px, 8.5vh, 85px);
+  border-top: 1px solid #c3e7e526;
+}
 .portrait__gallery { position: relative; min-height: 0; }
-.portrait__stage { position: absolute; inset: 0 4% 0 28%; outline-offset: -6px; }
+.portrait__gallery::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: conic-gradient(from 155deg at 68% -40%, transparent, #a6e8fa08 13deg, #a6e8fa02 25deg, transparent 37deg);
+}
+.portrait__stage { position: absolute; inset: 0 4% 0 28%; }
 .portrait__stage::before { content: ""; position: absolute; inset: 0; background: url("/particle-portrait/still.webp") center / auto 100% no-repeat; pointer-events: none; }
 .portrait__stage:not(.is-live) canvas { opacity: 0; }
 .portrait__stage.is-live::before { display: none; }
 .portrait__stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 .portrait__stage canvas.is-turning { cursor: grabbing; }
-.portrait__caption { z-index: 1; position: absolute; left: var(--p-edge); top: 55%; transform: translateY(-45%); pointer-events: none; }
-.portrait__caption h1 { margin: 0; font: 450 clamp(58px,7.5vw,142px)/.95 "Effects Sans", sans-serif; letter-spacing: -.079em; }
-.portrait__caption h1 span { color: var(--p-accent); }
-.portrait__count { display: inline-block; margin-top: 24px; color: var(--p-muted); font: 400 11px/1.5 "JetBrainsMono", monospace; letter-spacing: .02em; }
-.portrait__footer { min-height: clamp(58px,8.5vh,85px); border-top: 1px solid #c3e7e526; }
-.portrait__hint { margin: 0; display: flex; align-items: center; gap: 9px; font-size: 12px; color: #c3d1d1; }
-.portrait__hint i { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--p-accent); }
-.portrait__touch { display: none; }
-.portrait__controls { display: flex; align-items: center; gap: 10px; }
-.portrait__controls button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 6px 13px; border: 1px solid #c3e7e539; border-radius: 30px; font-size: 12px; }
-.portrait__controls button:hover, .portrait__controls button:focus-visible { border-color: var(--p-accent); background: #9debd512; }
-.portrait__zoom span { font: 17px/1 monospace; }
-.portrait__pause { width: 8px; height: 10px; border-inline: 2px solid currentColor; }
-.portrait__play { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid currentColor; }
-@media (pointer: coarse) {
-  .portrait__touch { display: inline; }
-  .portrait__mouse { display: none; }
-}
-@media (max-aspect-ratio: 4/5) {
-  .portrait { background: radial-gradient(ellipse at 50% 53%, #142329, #080e12 72%); }
-  .portrait__caption { top: 3%; transform: none; }
-  .portrait__caption h1 { font-size: clamp(32px,8vw,60px); letter-spacing: -.066em; }
-  .portrait__caption h1 br { display: none; }
-  .portrait__count { margin-top: 5px; font-size: 10px; }
-  .portrait__stage { inset: 12% 0 0; }
-  .portrait__footer { flex-wrap: wrap; padding: 9px 0 12px; justify-content: center; gap: 7px 12px; }
-  .portrait__controls button { min-height: 35px; }
-}
-@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
-  .portrait { min-height: 280px; }
-  .portrait__header { padding: 8px 0; }
-  .portrait__footer { min-height: 43px; }
-  .portrait__caption h1 { font-size: 50px; }
-}
-.portrait {
-  background: radial-gradient(ellipse at 62% 33%, #20333b -7%, #13242d 22%, #0a141b 52%, #060a0f 88%);
-}
-.portrait__gallery::before {
-  content: "";
+.portrait__caption {
   position: absolute;
+  z-index: 1;
+  left: var(--p-edge);
+  top: 50%;
+  transform: translateY(-50%);
+  margin: 0;
+  width: min-content;
+  font: 450 clamp(52px, 7.5vw, 142px)/.95 "Effects Sans", "Poppins", sans-serif;
+  letter-spacing: -.079em;
   pointer-events: none;
-  inset: 0;
-  background: conic-gradient(from 155deg at 68% -40%, transparent, #a6e8fa08 13deg, #a6e8fa02 25deg, transparent 37deg);
 }
-.portrait__caption { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; top: 51%; }
-.portrait__count { order: -1; margin: 0; color: #a5babb; }
-.portrait .portrait__disperse {
-  display: inline-flex; align-items: center; gap: 12px; pointer-events: auto;
-  margin: 4px 0 0; padding: 10px 16px; min-height: 40px;
-  border: 1px solid #a6dac757; border-radius: 2px; background: #a4d7cb0a;
-  color: #d9eee8; font: 500 12px/1.4 "JetBrainsMono", monospace;
+.portrait__controls { display: flex; align-items: center; gap: 8px; }
+.app-shell .portrait__control {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--p-ink);
+  border: 1px solid #c3e7e539;
+  border-radius: 50%;
+  background: #101b2399;
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.portrait .portrait__disperse:is(:hover,:focus-visible) { border-color: var(--p-accent); background: #a6e8da19; }
+.portrait__control svg { display: block; width: 20px; height: 20px; }
+.portrait .portrait__control:is(:hover, :focus-visible) { color: var(--p-accent); border-color: var(--p-accent); background: #203838; }
+.portrait :focus-visible { outline: 2px solid var(--p-accent); outline-offset: 3px; }
+.portrait .portrait__stage:focus-visible { outline-offset: -4px; }
 .portrait__grains { width: 16px; height: 16px; display: grid; grid-template: repeat(2,1fr)/repeat(2,1fr); place-items: center; }
 .portrait__grains i { width: 3px; height: 3px; background: var(--p-accent); transition: transform .4s ease; }
 .portrait--dispersed .portrait__grains i:nth-child(1) { transform: translate(-2px,2px); }
@@ -100,12 +84,12 @@
 .portrait--dispersed .portrait__grains i:nth-child(3) { transform: translate(2px,1px); }
 .portrait--dispersed .portrait__grains i:nth-child(4) { transform: translate(3px,3px); }
 @media (max-aspect-ratio: 4/5) {
-  .portrait__caption {
-    display: grid; left: var(--p-edge); right: var(--p-edge); top: 3%;
-    grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px;
-  }
-  .portrait__caption h1 { grid-column: 1; grid-row: 1; }
-  .portrait__count { grid-column: 1; grid-row: 2; }
-  .portrait .portrait__disperse { grid-column: 2; grid-row: 1 / 3; padding: 8px 10px; font-size: 11px; gap: 6px; }
+  .portrait__caption { top: 3%; transform: none; width: auto; font-size: clamp(32px, 8vw, 60px); letter-spacing: -.066em; }
+  .portrait__stage { inset: 12% 0 0; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 4/5) {
+  .portrait__header { padding: 2px 0; }
+  .portrait__footer { min-height: 50px; }
+  .portrait__caption { font-size: 50px; }
 }
 @media (prefers-reduced-motion: reduce) { .portrait__grains i { transition: none; } }
