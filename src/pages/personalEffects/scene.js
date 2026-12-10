@@ -4,8 +4,8 @@ import { createObjects } from "./objects";
 
 const placements = {
   ortho:  { desktop: [.535,.28], mobile: [.31,.405], rotation: [.61,-.49,-1.04], mass: 2.8, scale: 1.19 },
-  ribbon: { desktop: [.50,.73], mobile: [.255,.695], rotation: [-.28,-.47,-.30], mass: 1.1, scale: 1.12 },
-  lyric:  { desktop: [.80,.345], mobile: [.73,.465], rotation: [.70,-.40,-.23], mass: 1.45, scale: 1.15 },
+  ribbon: { desktop: [.50,.73], mobile: [.255,.695], rotation: [-.28,-.47,-.30], mass: 1.1, scale: 1.20 },
+  lyric:  { desktop: [.79,.34], mobile: [.73,.465], rotation: [.80,-.42,-.23], mass: 1.45, scale: 1.22 },
   sensor: { desktop: [.76,.77], mobile: [.68,.827], rotation: [.49,-.30,.27], mass: 1.85, scale: 1.13 },
 };
 
@@ -23,10 +23,11 @@ function studioReflection(renderer) {
     studio.add(panel);
   }
   softbox(-4,3,4,3,7,0xfff6e5,5);
-  softbox(5,0,2,1.1,8,0xdbedff,7);
+  softbox(5,0,2,.85,8,0xc7ddff,6);
   softbox(0,5,-2,8,3,0xeaf6ff,5);
   softbox(1,-4,3,6,1.4,0xffdab8,2.6);
   softbox(-3,-2,-4,3,6,0xe0eafa,2);
+  softbox(3,2,-5,4,.65,0x899fff,5);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const result = pmrem.fromScene(studio,.035);
   pmrem.dispose(); card.dispose(); materials.forEach(material=>material.dispose());
@@ -54,6 +55,21 @@ function addCollider(body, id, scale) {
   } else block(2.25,1.92,.85);
 }
 
+function objectDiameter(model) {
+  const vertex = new THREE.Vector3();
+  let radiusSquared = 0;
+  model.updateMatrixWorld(true);
+  model.traverse(part => {
+    const positions = part.geometry?.attributes.position;
+    if (!positions) return;
+    for (let i = 0; i < positions.count; i++) {
+      vertex.fromBufferAttribute(positions,i).applyMatrix4(part.matrixWorld);
+      radiusSquared = Math.max(radiusSquared,vertex.lengthSq());
+    }
+  });
+  return 2*Math.sqrt(radiusSquared);
+}
+
 export function createScene(host, callbacks) {
   const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:"high-performance"});
   renderer.setClearColor(0x000000,0);
@@ -64,8 +80,7 @@ export function createScene(host, callbacks) {
   const canvas = renderer.domElement;
   host.appendChild(canvas);
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-8,8,4,-4,.1,55);
-  camera.position.z = 24;
+  const camera = new THREE.PerspectiveCamera(34,1,.1,100);
 
   const reflection = studioReflection(renderer);
   scene.environment = reflection.texture;
@@ -78,7 +93,7 @@ export function createScene(host, callbacks) {
   key.shadow.mapSize.set(1024,1024);
   Object.assign(key.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:.2,far:32});
   key.shadow.camera.updateProjectionMatrix();
-  key.shadow.radius = 5;
+  key.shadow.radius = 6;
   key.shadow.blurSamples = 6;
   key.shadow.bias = -.0002;
   key.shadow.normalBias = .022;
@@ -88,7 +103,7 @@ export function createScene(host, callbacks) {
   scene.add(fill);
   const inspectionLight = new THREE.PointLight(0xffefe0,0,6);
   scene.add(inspectionLight);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(150,150),new THREE.ShadowMaterial({opacity:.27}));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(150,150),new THREE.ShadowMaterial({opacity:.22}));
   floor.position.z = -1.86;
   floor.receiveShadow = true;
   scene.add(floor);
@@ -102,13 +117,14 @@ export function createScene(host, callbacks) {
     const mesh = new THREE.Group();
     mesh.userData.id = id;
     if (id === "ortho") model.position.x = .5;
+    const diameter = objectDiameter(model);
     mesh.add(model);
     mesh.scale.setScalar(scale);
     scene.add(mesh);
     const body = new Body({mass,linearDamping:.55,angularDamping:.52});
     addCollider(body,id,scale);
     world.addBody(body);
-    return {id,mesh,model,body};
+    return {id,mesh,model,body,diameter,home:new Vec3(),detail:0,visibility:1,orientation:new THREE.Quaternion()};
   });
   const walls = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map(normal => {
     const wall = new Body({mass:0,shape:new Plane()});
@@ -127,13 +143,19 @@ export function createScene(host, callbacks) {
   let drag = null, previous = null, hover = null;
   let moving = false;
   let inspected = null;
+  let turning = null;
+  let lastPush = 0;
+  const turn = new THREE.Quaternion();
+  const turnEuler = new THREE.Euler(0, 0, 0, "YXZ");
+  const lightAim = new THREE.Vector2();
 
   function place() {
     release();
-    objects.forEach(({id,body,mesh}) => {
+    objects.forEach(({id,body,mesh,home}) => {
       const config = placements[id];
       const [x,y] = config[portrait ? "mobile" : "desktop"];
       body.position.set((x-.5)*w,(.5-y)*h,0);
+      home.copy(body.position);
       body.quaternion.setFromEuler(...config.rotation);
       body.velocity.setZero(); body.angularVelocity.setZero();
       if (!motion.matches) body.angularVelocity.set(.035,-.06,.025);
@@ -155,7 +177,8 @@ export function createScene(host, callbacks) {
     const aspect = width/height;
     h = portrait ? Math.max(8.1/aspect,10.8) : Math.max(7.8,15.2/aspect);
     w = h*aspect;
-    Object.assign(camera,{left:-w/2,right:w/2,top:h/2,bottom:-h/2});
+    camera.aspect = aspect;
+    camera.position.z = .5*h/Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, portrait ? 1.65 : 2));
     renderer.setSize(width,height,false);
@@ -184,22 +207,48 @@ export function createScene(host, callbacks) {
     }
     const dt = Math.max(1/120,Math.min((now-lastTime)/1000,1/24));
     lastTime = now;
-    for (const {body} of objects) {
+    for (const [index,{body,home,id}] of objects.entries()) {
       // A soft depth spring keeps released pieces suspended over the shadow plane.
-      body.force.z += (-body.position.z*7-body.velocity.z*3)*body.mass;
+      const phase = now*.00057+index*1.8;
+      const drift = motion.matches || inspected || drag?.id === id ? 0 : .13;
+      body.force.z += ((drift*Math.sin(phase)-body.position.z)*7-body.velocity.z*3)*body.mass;
+      if (!motion.matches && !inspected && drag?.id !== id && now-lastPush > 1500) {
+        body.force.x += (home.x+drift*Math.cos(phase)-body.position.x)*body.mass*.76;
+        body.force.y += (home.y+drift*Math.sin(phase)-body.position.y)*body.mass*.76;
+      }
     }
     world.step(1/90,dt,5);
     moving = false;
-    for (const [index,{body,mesh,model}] of objects.entries()) {
+    const blend = motion.matches ? 1 : 1-Math.exp(-dt*9);
+    for (const [index,entry] of objects.entries()) {
+      const {id,body,mesh,model} = entry;
+      const selected = entry === inspected;
+      const visibility = inspected && !selected ? 0 : 1;
+      entry.detail = THREE.MathUtils.lerp(entry.detail,Number(selected),blend);
+      entry.visibility = THREE.MathUtils.lerp(entry.visibility,visibility,blend);
       mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion);
+      const detailZ = 1.3;
+      const depthScale = 1-detailZ/camera.position.z;
+      const centerX = portrait ? 0 : .16*w*depthScale;
+      const centerY = portrait ? -.12*h*depthScale : 0;
+      mesh.position.x += (centerX-mesh.position.x)*entry.detail;
+      mesh.position.y += (centerY-mesh.position.y)*entry.detail;
+      mesh.position.z += (detailZ-mesh.position.z)*entry.detail;
+      mesh.quaternion.slerp(entry.orientation,entry.detail);
+      const extent = Math.min(w*(portrait ? .83 : .49), h*(portrait ? .52 : .81))*depthScale;
+      const scale = THREE.MathUtils.lerp(placements[id].scale, extent/entry.diameter, entry.detail);
+      mesh.scale.setScalar(scale * entry.visibility);
+      mesh.visible = entry.visibility > .009;
       const phase = motion.matches ? 0 : Math.sin(now*.00063 + index*1.7);
-      model.rotation.x = .035*phase; model.rotation.y = .048*phase;
+      model.rotation.x = .05*phase; model.rotation.y = .074*phase;
       moving ||= body.velocity.lengthSquared()+body.angularVelocity.lengthSquared() > .0008;
     }
-    scene.environmentRotation.y = -.17 + ndc.x*.16;
+    lightAim.lerp(ndc,blend);
+    scene.environmentRotation.y = -.17 + lightAim.x*.32;
+    scene.environmentRotation.x = lightAim.y*.10;
     if (inspected) {
-      const {x,y,z} = inspected.body.position;
-      inspectionLight.position.set(x-1.4,y+1.5,z+2.8);
+      const {x,y,z} = inspected.mesh.position;
+      inspectionLight.position.set(x-2+lightAim.x,y+2+lightAim.y,z+3);
     }
     renderer.render(scene,camera);
     if (drag || moving || !motion.matches) raf = requestAnimationFrame(frame);
@@ -230,9 +279,22 @@ export function createScene(host, callbacks) {
   function move(event) {
     if (!event.isPrimary || (drag && event.pointerId !== drag.pointerId)) return;
     const point = pointer(event);
+    if (inspected) {
+      if (turning && turning.id === event.pointerId) {
+        rotate((event.clientX-turning.x)*.011,(event.clientY-turning.y)*.011);
+        turning.x = event.clientX;
+        turning.y = event.clientY;
+      }
+      wake();
+      return;
+    }
     if (drag) {
       if (Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>4) drag.moved = true;
-      if (drag.moved) handle.position.set(point.x,point.y,drag.z+.65);
+      if (drag.moved) {
+        const z = drag.z+.65;
+        const depthScale = 1-z/camera.position.z;
+        handle.position.set(point.x*depthScale,point.y*depthScale,z);
+      }
       wake();
     } else {
       setHover(pick()?.entry.id ?? null);
@@ -247,6 +309,7 @@ export function createScene(host, callbacks) {
             if (amount === 0) continue;
             const gain = Math.min(2.9,3.1/Math.sqrt(length))*amount*(motion.matches ? .55 : 1);
             body.applyImpulse(new Vec3(dx*gain,dy*gain,.06*amount),new Vec3(rx,ry,.38));
+            lastPush = performance.now();
             wake();
           }
         }
@@ -256,6 +319,12 @@ export function createScene(host, callbacks) {
   }
   function down(event) {
     if (!event.isPrimary || event.button !== 0) return;
+    if (inspected) {
+      turning = {id:event.pointerId,x:event.clientX,y:event.clientY};
+      canvas.setPointerCapture(event.pointerId);
+      canvas.style.cursor = "grabbing";
+      return;
+    }
     pointer(event);
     const hit = pick();
     if (!hit) return;
@@ -270,25 +339,41 @@ export function createScene(host, callbacks) {
     wake();
   }
   function release(event) {
+    if (turning && (!event || event.pointerId === turning.id)) {
+      const {id} = turning;
+      turning = null;
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      canvas.style.cursor = inspected ? "grab" : "auto";
+    }
     if (!drag || (event?.pointerId != null && event.pointerId !== drag.pointerId)) return;
     const {joint,id,moved,pointerId} = drag;
     drag = null;
     delete host.dataset.dragging;
     world.removeConstraint(joint);
+    lastPush = performance.now();
     if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
     canvas.style.cursor = hover ? "grab" : "auto";
     if (event?.type === "pointerup" && !moved) callbacks.inspect(id);
     previous = null;
     wake();
   }
-  function leave() { if (!drag) { previous = null; setHover(null); } }
+  function leave() { if (!drag && !inspected) { previous = null; setHover(null); } }
+  function rotate(yaw,pitch) {
+    if (!inspected) return;
+    turnEuler.set(pitch,yaw,0);
+    inspected.orientation.premultiply(turn.setFromEuler(turnEuler)).normalize();
+    wake();
+  }
   function focus(id) {
+    release();
     inspected = objects.find(entry=>entry.id===id);
     inspectionLight.intensity = inspected ? 5 : 0;
-    if (inspected && !motion.matches) {
-      inspected.body.angularVelocity.y += .24;
-      inspected.body.wakeUp();
+    if (inspected) {
+      inspected.orientation.setFromEuler(new THREE.Euler(...placements[id].rotation));
     }
+    setHover(null);
+    canvas.style.cursor = inspected ? "grab" : "auto";
+    previous = null;
     wake();
   }
   function contextLost(event) {
@@ -317,11 +402,14 @@ export function createScene(host, callbacks) {
       if (!node.isMesh) return;
       resources.add(node.geometry);
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      for (const mat of materials) { resources.add(mat); if (mat.map) resources.add(mat.map); }
+      for (const mat of materials) {
+        resources.add(mat);
+        for (const value of Object.values(mat)) if (value?.isTexture) resources.add(value);
+      }
     });
     resources.forEach(resource=>resource.dispose());
     reflection.dispose(); key.shadow.dispose(); renderer.dispose();
     canvas.remove();
   }
-  return {reset:place,focus,dispose};
+  return {reset:place,focus,rotate,dispose};
 }

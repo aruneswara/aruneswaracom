@@ -8,6 +8,7 @@ export default function ParticlePortrait() {
   const [count, setCount] = useState(0);
   const [poster, setPoster] = useState(false);
   const [detail, setDetail] = useState(false);
+  const [dispersed, setDispersed] = useState(false);
   const [rotating, setRotating] = useState(() => !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   useEffect(() => {
@@ -31,10 +32,11 @@ export default function ParticlePortrait() {
 
   useEffect(() => { controller.current?.setRotation(rotating); }, [count, rotating]);
   useEffect(() => { controller.current?.setDetail(detail); }, [count, detail]);
+  useEffect(() => { controller.current?.setDispersed(dispersed); }, [count, dispersed]);
 
   const interactive = count > 0 && !poster;
   return (
-    <main className="portrait">
+    <main className={'portrait' + (dispersed ? " portrait--dispersed" : "")}>
       <header className="portrait__header">
         <Link to="/" className="portrait__name">Arun Eswara</Link>
         <Link to="/new1" className="portrait__other">Personal effects <span aria-hidden="true">↗</span></Link>
@@ -43,6 +45,11 @@ export default function ParticlePortrait() {
         <div className="portrait__caption">
           <h1 id="portrait-title">Particle<br /> portrait<span>.</span></h1>
           {interactive && <span className="portrait__count">{count.toLocaleString("en-US")} particles</span>}
+          {interactive && <button type="button" className="portrait__disperse" aria-pressed={dispersed}
+            onClick={() => { setDetail(false); setDispersed(!dispersed); }}>
+            <span aria-hidden="true" className="portrait__grains"><i /><i /><i /><i /></span>
+            {dispersed ? "Reassemble" : "Disperse"}
+          </button>}
         </div>
         <div
           className={'portrait__stage' + (interactive ? " is-live" : "")}
@@ -64,7 +71,7 @@ export default function ParticlePortrait() {
             "Forming portrait…"}
         </p>
         {interactive && <div className="portrait__controls">
-          <button type="button" className="portrait__zoom" aria-pressed={detail} onClick={() => setDetail(!detail)}>
+          <button type="button" className="portrait__zoom" aria-pressed={detail} onClick={() => { setDispersed(false); setDetail(!detail); }}>
             <span aria-hidden="true">{detail ? "−" : "+"}</span> {detail ? "Full body" : "Close-up"}
           </button>
           <button type="button" className="portrait__spin" onClick={() => setRotating(!rotating)}>

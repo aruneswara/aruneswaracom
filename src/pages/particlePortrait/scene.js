@@ -1,30 +1,13 @@
 import * as THREE from "three";
+import { makeStage, makeAir } from "./stage";
 import { loadCloud } from "./loadCloud";
 import { vertexShader, fragmentShader } from "./particles";
 
-const FULL_HEIGHT = 3.46;
+const FULL_HEIGHT = 3.67;
 const DETAIL_HEIGHT = 1.36;
-const FULL_CENTER = -.015;
+const FULL_CENTER = -.052;
 const DETAIL_CENTER = .93;
 const STROKES = 8;
-
-function makeStage() {
-  const vertices = [];
-  function edge(a, b, radius, y) {
-    vertices.push(Math.cos(a)*radius, y+Math.sin(a)*radius*.11, -1,
-                  Math.cos(b)*radius, y+Math.sin(b)*radius*.11, -1);
-  }
-  for (let i = 0; i < 240; i++) {
-    const a = i*Math.PI/120;
-    edge(a, a+Math.PI/120, .78, -1.50);
-    if (i%3 === 0) edge(a, a+.012, .82, -1.50);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  return new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
-    color: 0x789599, transparent: true, opacity: .30, depthWrite: false,
-  }));
-}
 
 function makePoints({view, count}, uniforms) {
   const positions = new Float32Array(count*3);
@@ -53,6 +36,20 @@ function makePoints({view, count}, uniforms) {
   });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
+  // Only a sparse subset contributes a soft halo. All grains retain their sharp core.
+  const haloGeometry = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    haloGeometry.setAttribute(name, attribute);
+  }
+  const indices = Uint32Array.from({length:Math.floor(count/32)},(_,i)=>i*32);
+  haloGeometry.setIndex(new THREE.BufferAttribute(indices,1));
+  const halo = new THREE.Points(haloGeometry,new THREE.ShaderMaterial({
+    uniforms, vertexShader, fragmentShader, defines:{HALO:1},
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  }));
+  halo.frustumCulled = false;
+  halo.renderOrder = 2;
+  points.add(halo);
   return points;
 }
 
@@ -75,10 +72,14 @@ export function createPortrait(host, { ready, unavailable }) {
   const uniforms = {
     brushes: { value: brushes }, gestures: { value: gestures },
     grainSize: { value: .0108 }, pixelScale: { value: 240 }, pixelRatio: { value: 1 },
+    dispersion:{ value:0 }, clock:{ value:0 },
   };
+  scene.add(makeAir(uniforms.clock));
+  const halos = [];
   let count = 0, disposed = false, frameId = 0, previousTime = 0;
   let width = 1, height = 1, viewHeight = FULL_HEIGHT, center = FULL_CENTER;
   let zoomed = false, rotating = !reduced.matches;
+  let dispersed = false, spinVelocity = 0, lastMove = 0;
   let hand = null, cursor = null, nextStroke = 0, lastStamp = -Infinity;
 
   function project() {
@@ -112,7 +113,7 @@ export function createPortrait(host, { ready, unavailable }) {
     if (!cursor || now-lastStamp < 60) return;
     const x = cursor.x*viewHeight/height;
     const y = center+cursor.y*viewHeight/height;
-    if (Math.abs(x) > .90 || Math.abs(y) > 1.75) return;
+    if (Math.abs(x) > 1.35 || Math.abs(y) > 1.75) return;
     const speed = Math.hypot(dx,dy);
     const strength = (hand !== null ? 1.5 : .83) + Math.min(.65, speed/40);
     brushes[nextStroke].set(x, y, model.rotation.y, strength*(reduced.matches ? .65 : 1));
@@ -127,6 +128,19 @@ export function createPortrait(host, { ready, unavailable }) {
     const dt = Math.min(.085, Math.max(0,(now-previousTime)/1000));
     previousTime = now;
     if (rotating && hand === null) model.rotation.y += dt*.235;
+    if (rotating && !reduced.matches) uniforms.clock.value += dt;
+    if (hand === null && Math.abs(spinVelocity) > .008) {
+      model.rotation.y += spinVelocity*dt;
+      spinVelocity *= Math.exp(-dt*4.8);
+    }
+    const target = dispersed ? 1 : 0;
+    const remaining = target-uniforms.dispersion.value;
+    const morphing = Math.abs(remaining) > .0005;
+    if (morphing && !reduced.matches) {
+      uniforms.dispersion.value += Math.sign(remaining)*Math.min(Math.abs(remaining),dt*.75);
+    } else {
+      uniforms.dispersion.value = target;
+    }
     if (hand !== null && now-lastStamp >= 135) stamp(now);
     let disturbed = false;
     for (const stroke of gestures) {
@@ -142,8 +156,11 @@ export function createPortrait(host, { ready, unavailable }) {
       center = THREE.MathUtils.lerp(center,targetCenter,t);
       project();
     }
+    for (const halo of halos) halo.visible = disturbed || uniforms.dispersion.value > .001;
     renderer.render(scene,camera);
-    if ((count && rotating) || transitioning || disturbed || hand !== null) frameId = requestAnimationFrame(draw);
+    if ((count && rotating) || transitioning || morphing || disturbed || Math.abs(spinVelocity) > .008 || hand !== null) {
+      frameId = requestAnimationFrame(draw);
+    }
   }
 
   function updateCursor(event) {
@@ -157,14 +174,21 @@ export function createPortrait(host, { ready, unavailable }) {
     const dx = cursor ? point.x-cursor.x : 0;
     const dy = cursor ? point.y-cursor.y : 0;
     cursor = point;
-    if (hand !== null) model.rotation.y += dx*.009;
-    stamp(performance.now(), dx, dy);
+    const now = performance.now();
+    if (hand !== null) {
+      model.rotation.y += dx*.009;
+      if (!reduced.matches) spinVelocity = THREE.MathUtils.clamp(dx*.009*1000/Math.max(12,now-lastMove),-3.2,3.2);
+      lastMove = now;
+    }
+    stamp(now, dx, dy);
     wake();
   }
 
   function down(event) {
     if (!event.isPrimary || event.button !== 0) return;
     hand = event.pointerId;
+    lastMove = performance.now();
+    spinVelocity = 0;
     cursor = updateCursor(event);
     canvas.setPointerCapture(hand);
     canvas.classList.add("is-turning");
@@ -176,6 +200,7 @@ export function createPortrait(host, { ready, unavailable }) {
     if (hand === null || event.pointerId !== hand) return;
     const id = hand;
     hand = null;
+    if (performance.now()-lastMove > 100 || event.type === "pointercancel") spinVelocity = 0;
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
     canvas.classList.remove("is-turning");
     cursor = null;
@@ -215,7 +240,10 @@ export function createPortrait(host, { ready, unavailable }) {
   async function addLayer(name) {
     const layer = await loadCloud(name,abort.signal);
     if (disposed) return;
-    model.add(makePoints(layer,uniforms));
+    const points = makePoints(layer,uniforms);
+    model.add(points);
+    halos.push(points.children[0]);
+    if (!count && !reduced.matches) uniforms.dispersion.value = .77;
     count += layer.count;
     uniforms.grainSize.value = name === "detail" ? .0092 : .0159;
     renderer.render(scene,camera);
@@ -229,8 +257,9 @@ export function createPortrait(host, { ready, unavailable }) {
   }).catch(fail);
   return {
     dispose,
-    setRotation(value) { rotating = value; wake(); },
+    setRotation(value) { rotating = value; if (!value) spinVelocity = 0; wake(); },
     setDetail(value) { zoomed = value; wake(); },
+    setDispersed(value) { dispersed = value; wake(); },
     turn(angle) { model.rotation.y += angle; wake(); },
   };
 }

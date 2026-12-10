@@ -88,7 +88,17 @@ function keycap() {
   const base = new THREE.ShapeGeometry(roundedOutline(2.32, 1.99, .16));
   base.rotateY(Math.PI);
   part(group, base, surface(0x8a2c1a, .05, .58), 0, 0, -.45);
-  box(group, .49, .49, .13, .04, surface(0x38342d, .08, .5), 0, 0, -.49);
+  const underside = surface(0x8b301c, .05, .54);
+  const socket = surface(0x4c231b, .06, .54);
+  for (const side of [-1,1]) {
+    box(group,2.14,.08,.12,.025,underside,0,side*.83,-.50);
+    box(group,.08,1.62,.12,.025,underside,side*.99,0,-.50);
+    const rib = box(group,1.70,.04,.085,.016,underside,0,0,-.49);
+    rib.rotation.z = side*.62;
+  }
+  barrel(group,.225,.18,underside,0,0,-.57);
+  box(group,.28,.082,.016,.012,socket,0,0,-.663);
+  box(group,.082,.28,.016,.012,socket,0,0,-.663);
   decal(group, 1.69, 1.40, 0, 0, .469, texture(620, 510, ctx => {
     ctx.fillStyle = "#fff1d7";
     ctx.font = '500 236px "Arial", sans-serif'; ctx.fillText("⌘", 36, 275);
@@ -121,7 +131,22 @@ function record() {
     ctx.fillText("33 ⅓ RPM     SIDE A",0,76);
     ctx.restore();
   });
-  const face = new THREE.MeshPhysicalMaterial({map, metalness: .40, roughness: .32, clearcoat: .50, clearcoatRoughness: .27, iridescence:.10, iridescenceIOR:1.35});
+  // The groove tangent changes around the spindle. Encode it in UV space so the
+  // highlight sweeps across the record as the viewer turns it under the softbox.
+  const grooveDirection = texture(256,256,(ctx,w,h) => {
+    const pixels = ctx.createImageData(w,h);
+    for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+      const u = (x+.5)/w-.5, v = .5-(y+.5)/h;
+      const radius = Math.hypot(u,v), i = 4*(y*w+x);
+      pixels.data[i] = 127.5*(1-v/radius);
+      pixels.data[i+1] = 127.5*(1+u/radius);
+      pixels.data[i+2] = radius > .153 ? 255 : 0;
+      pixels.data[i+3] = 255;
+    }
+    ctx.putImageData(pixels,0,0);
+  });
+  grooveDirection.colorSpace = THREE.NoColorSpace;
+  const face = new THREE.MeshPhysicalMaterial({map, metalness: .49, roughness: .31, clearcoat: .42, clearcoatRoughness: .22, anisotropy:.85, anisotropyMap:grooveDirection, iridescence:.14, iridescenceIOR:1.35});
   // Planar UVs keep the printed label and individual grooves concentric with the spindle hole.
   const disc = new THREE.RingGeometry(hole, r, 160);
   const pos = disc.attributes.position, uv = disc.attributes.uv;
@@ -129,6 +154,12 @@ function record() {
   part(group, disc, face, 0, 0, .045);
   const back = part(group, disc, face, 0, 0, -.045);
   back.rotation.y = Math.PI;
+  const reverseLabel = decal(group,.55,.11,0,-.25,-.048,texture(240,48,ctx => {
+    ctx.fillStyle = "#ed6737"; ctx.fillRect(0,0,240,48);
+    ctx.fillStyle = "#201c19"; ctx.textAlign = "center"; ctx.font = "bold 23px monospace";
+    ctx.fillText("33 ⅓ RPM   SIDE B",120,30);
+  }));
+  reverseLabel.rotation.y = Math.PI;
   rim(group, r - .024, .041, surface(0x222226,.38,.27), 0, 0, 0);
   rim(group, hole, .014, surface(0xc6b79c,.3,.36), 0, 0, .026);
   return group;
@@ -179,6 +210,20 @@ function sensor() {
     box(group,.062,.055,.049,.005,surface(0x996b42,.12,.44),x,-.50,.107);
   }
   for (const x of [-1.08,1.08]) box(group,.17,.07,.075,.012,gold,x,-.39,.102);
+  const reverse = decal(group,2.64,1.32,0,0,-.074,texture(800,400,ctx => {
+    ctx.lineWidth=3; ctx.strokeStyle="#508379";
+    for (let i=0; i<12; i++) {
+      ctx.beginPath(); ctx.moveTo(46,62+i*12); ctx.lineTo(230+i*9,62+i*12);
+      ctx.lineTo(285+i*9,117+i*12); ctx.lineTo(685-i*8,117+i*12); ctx.stroke();
+    }
+    ctx.fillStyle="#e0dfcd"; ctx.font="24px monospace"; ctx.fillText("BIOPROTECT  /  ARRAY",45,345);
+  }));
+  reverse.rotation.y = Math.PI;
+  for (const x of [-.78,-.58,.58,.78,-.25,-.085,.085,.25]) {
+    const y = Math.abs(x) > .3 ? .12 : -.61;
+    barrel(group,.068,.025,gold,x,y,-.085,16);
+    barrel(group,.043,.043,nickel,x,y,-.102,12);
+  }
   return group;
 }
 
