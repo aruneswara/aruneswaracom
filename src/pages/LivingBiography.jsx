@@ -1,117 +1,120 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { biographyEditions } from "../data/livingBiography";
 import { profile } from "../data/profile";
 import "./LivingBiography.css";
 
-const seeds = [
-  "builds tools where models meet people",
-  "moves between software, research, and strategy",
-  "works on ChatGPT and Codex in San Francisco",
-  "once taught sensors to speak faster",
-  "has followed signals from muscles, networks, and language",
-  "likes systems that feel simpler than they are",
-  "studied computer science and business at UT Austin",
-  "made an exoskeleton listen to neuromuscular signals",
-  "has worked from zero-trust networks to generative interfaces",
-  "keeps returning to the space between an idea and a useful thing",
-  "thinks a cursor can be an instrument, not just a pointer",
-  "builds across code, products, and the occasional strange experiment",
-];
+const left = 22;
+const top = 64;
+const footerHeight = 44;
 
-const openings = ["Arun", "He", "A software engineer", "A curious builder", "Somewhere in San Francisco, Arun"];
-const bridges = ["also", "meanwhile", "sometimes", "in another version of the story", "more recently"];
-const initialText = `${profile.tagline} This biography is not fixed. Its lower edge decides how much can be remembered.`;
-
-function makeFragment() {
-  const seed = seeds[Math.floor(Math.random() * seeds.length)];
-  const opening = openings[Math.floor(Math.random() * openings.length)];
-  const bridge = bridges[Math.floor(Math.random() * bridges.length)];
-  const variants = [
-    `${opening} ${seed}.`,
-    `${seed.charAt(0).toUpperCase()}${seed.slice(1)}; ${bridge}, the work keeps changing shape.`,
-    `${opening} ${seed}, following curiosity wherever it becomes concrete.`,
-  ];
-  return variants[Math.floor(Math.random() * variants.length)];
+function fitFrame(width, height) {
+  return {
+    width: Math.max(42, Math.min(window.innerWidth - left, width)),
+    height: Math.max(42, Math.min(window.innerHeight - top - footerHeight, height)),
+  };
 }
 
-function makeWords(minimum) {
-  const generated = [];
-  while (generated.length < minimum) generated.push(...makeFragment().split(/\s+/));
-  return generated;
-}
+function fitParagraphs(passages) {
+  const bounds = passages.getBoundingClientRect();
+  const style = getComputedStyle(passages);
+  const gap = parseFloat(style.columnGap);
+  const columnWidth = parseFloat(style.columnWidth);
+  const maxColumns = Math.max(1, Math.floor((bounds.width + gap) / (columnWidth + gap)));
+  let bestCount = 0;
+  let bestColumns = maxColumns;
 
-function getCapacity(height) {
-  return Math.max(0, Math.min(220, Math.floor(height * 0.34)));
+  // Adding a column narrows its neighbors. Keep the layout that fits the longest prefix.
+  for (let columns = maxColumns; columns >= 1; columns--) {
+    passages.style.columnCount = String(columns);
+    let count = 0;
+    for (const paragraph of passages.children) {
+      const rects = paragraph.getClientRects();
+      const end = rects[rects.length - 1];
+      if (!end || end.right > bounds.right + 0.5 || end.bottom > bounds.bottom + 0.5) break;
+      count++;
+    }
+    if (count > bestCount) {
+      bestCount = count;
+      bestColumns = columns;
+    }
+    if (count === passages.childElementCount) break;
+  }
+  passages.style.columnCount = String(bestColumns);
+  return bestCount;
 }
 
 export default function LivingBiography() {
-  const [words, setWords] = useState(initialText.split(/\s+/));
-  const [frameHeight, setFrameHeight] = useState(520);
-  const [pulse, setPulse] = useState("idle");
-  const previous = useRef(null);
+  const [paragraphs] = useState(() => biographyEditions[Math.floor(Math.random() * biographyEditions.length)]);
+  const [frame, setFrame] = useState(() => fitFrame(620, 520));
+  const [reading, setReading] = useState({ count: null, pulse: "idle" });
+  const passagesRef = useRef(null);
 
-  const resizeBiography = useCallback((clientY) => {
-    const height = Math.max(42, Math.min(window.innerHeight - 108, clientY - 64));
-    const prior = previous.current;
-    previous.current = height;
-    setFrameHeight(height);
-    if (!prior) return;
+  useEffect(() => {
+    const resize = () => setFrame(({ width, height }) => fitFrame(width, height));
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
 
-    const capacity = getCapacity(height);
-
-    setWords((current) => {
-      if (height < prior - 2) {
-        setPulse("erase");
-        return current.slice(0, Math.min(current.length, capacity));
-      }
-
-      if (height > prior + 2) {
-        setPulse("write");
-        const additions = Math.max(0, capacity - current.length);
-        return [...current, ...makeWords(additions).slice(0, additions)];
-      }
-
-      return current;
-    });
+  useLayoutEffect(() => {
+    const passages = passagesRef.current;
+    const measure = () => {
+      const count = fitParagraphs(passages);
+      setReading((previous) => {
+        if (previous.count === count) return previous;
+        const pulse = previous.count === null ? "idle" : count > previous.count ? "write" : "erase";
+        return { count, pulse };
+      });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(passages);
+    document.fonts.addEventListener("loadingdone", measure);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
+    };
   }, []);
 
   useEffect(() => {
-    const idle = window.setTimeout(() => setPulse("idle"), 220);
+    if (reading.pulse === "idle") return;
+    const idle = window.setTimeout(() => setReading((current) => ({ ...current, pulse: "idle" })), 220);
     return () => window.clearTimeout(idle);
-  }, [frameHeight]);
+  }, [reading.count, reading.pulse]);
 
-  const wordCount = useMemo(() => words.length, [words]);
+  const wordCount = paragraphs.slice(0, reading.count ?? 0)
+    .reduce((sum, paragraph) => sum + paragraph.split(/\s+/).length, 0);
 
   return (
     <main
-      className={`living-bio living-bio--${pulse}`}
-      onPointerMove={(event) => resizeBiography(event.clientY)}
+      className={`living-bio living-bio--${reading.pulse}`}
+      onPointerMove={({ clientX, clientY }) => setFrame(fitFrame(clientX - left, clientY - top))}
     >
       <div className="living-bio__noise" aria-hidden="true" />
       <header className="living-bio__meta">
         <span>an unstable biography</span>
-        <span>{Math.round(frameHeight)} px / {String(wordCount).padStart(3, "0")} words</span>
+        <span>{Math.round(frame.width)} × {Math.round(frame.height)} / {String(wordCount).padStart(3, "0")} words</span>
       </header>
 
       <section
         className="living-bio__frame"
-        style={{ "--frame-height": `${frameHeight}px` }}
+        style={{ "--frame-width": `${frame.width}px`, "--frame-height": `${frame.height}px` }}
         aria-live="polite"
       >
         <div className="living-bio__copy">
           <h1>{profile.name}</h1>
-          <p className="living-bio__stream">
-            {words.map((word, index) => (
-              <span key={`${index}-${word}`} className={index >= words.length - 5 ? "is-new" : ""}>{word} </span>
+          <div className="living-bio__passages" ref={passagesRef}>
+            {paragraphs.map((paragraph, index) => (
+              <p key={paragraph} className={index < reading.count ? "is-visible" : undefined}>{paragraph}</p>
             ))}
-          </p>
+          </div>
         </div>
         <span className="living-bio__corner" aria-hidden="true" />
       </section>
 
       <footer className="living-bio__instructions">
-        <span>move up to forget</span>
-        <span className="living-bio__status">{pulse === "write" ? "generating" : pulse === "erase" ? "deleting" : "the cursor sets the lower edge"}</span>
-        <span>move down to generate</span>
+        <span>shrink to forget</span>
+        <span className="living-bio__status">{reading.pulse === "write" ? "generating" : reading.pulse === "erase" ? "deleting" : "the cursor sets the margin"}</span>
+        <span>expand to generate</span>
       </footer>
     </main>
   );
