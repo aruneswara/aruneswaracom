@@ -10,7 +10,8 @@ const Routes = () => {
     { path: "/", element: <Landing /> },
     { path: "/blogs", element: <Blogs /> },
     { path: "/blog-inner/:id", element: <Blog_inner_sec /> },
-    { path: "/living-biography", element: <LivingBiography /> },
+    { path: "/new", element: <LivingBiography /> },
+    { path: "/living-biography", element: <Navigate to="/new" replace /> },
     { path: "*", element: <Navigate to="/" replace /> },
   ]);
 };
